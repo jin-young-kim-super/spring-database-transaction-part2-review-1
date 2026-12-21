@@ -1,0 +1,13 @@
+동작 방식
+1. @SpringBootApplication을 찾아서 그 패키지와 모든 하위 패키지를 스캔해서 빈들을 스프링 컨테이너에 자동 등록
+2. test 코드 안의 @TestConfiguration, @Bean 등도 같이 스프링 컨테이너에 자동 등록
+-> 만약 @TestConfiguration이 아니라 @Configuration을 등록하면 우선 순위에 의해서 test 코드 내의 빈들만 자동 등록되고
+main에 있는 빈 들은 무시된다. 
+
+[main] application.properties VS [test] application.properties
+-> 우선 test 폴더의 test/resource/application.properties는 개발자가 만들어 주지 않는 한 자동 생성되지는 않는다. 
+그 이유는 스프링 부트는 main 폴더의 application.properties 설정 정보를 디폴트로 읽어 들여서 test 코드를 동작시키기 때문이다. 
+그러나 이전 학습에서 test 환경과 main 환경의 테스트 환경 분리(DB 분리)를 위해서 test폴더에 application.properties를 만들고 거기에
+datasource.url, profile=test 등을 설정하였는데, 이때 부터는 스프링은 test 코드에서는 test내의 application.properties에 우선권을 부여하여 
+설정 정보를 들고 온다. 
+ 
