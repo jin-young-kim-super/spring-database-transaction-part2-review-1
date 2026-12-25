@@ -1,0 +1,87 @@
+!! 이번 내용은 꼭 강의자료와 같이 보자!
+-> 이번에는 옵션에 대한 개요를 알아보고, 다음 시간부터 옵션을 적용해보겠다.
+
+트랜잭션 매니저가 2개 이상 등록돼 있을 떄!
+-> @Transaction 사용 시, 위 2개 이상의 트랜잭션 매니저 중 어느 트랜잭션 매니저를 사용해야 할 지 스프링은 모르므로 아래와 같이 사용할 트랜잭션 매니저를 지정해줘야 한다. 
+ex1)
+@Transactional("memberTxManager")
+ex2)
+@Transactional("orderTxManager")
+
+구체적인 예시: 다중 데이터베이스(Multi-DataSource) 구성 (가장 흔함)
+-> 상황: 하나의 서버에서 회원 DB(MySQL)와 주문/결제 DB(PostgreSQL), 또는 운영 메인 DB와 로그/통계용 DB처럼 물리적으로 분리된 DB 2대에 각각 연결할 때입니다.
+DB가 2대라는 것은 JDBC Driver와 DataSource가 각각 2개라는 거이다. 그리고 이 2쌍의 JDBC Driver와 DataSource는 각각 하나의 트랜잭션 매니저로써 별도로 등록이 된다. 
+그래서 이떄에는 트랜잭션 매니저에 각각 "memberTxManager", "orderTxManager"라고 빈 이름을 지정/등록하여서 구별해서 사용한다.
+
+
+예외 발생 시 스프링 트랜잭션의 기본 정책
+1. 언체크 예외인 RuntimeException, Error과 그 하위 예외가 발생하면 롤백
+-> 참고로, 스프링 예외인 DataAccessException은 RuntimException을 상속 받고 있고,
+DB SQL 실행 시 발생하는 모든 예외를 스프링 예외로 전환한다.
+ 즉 스프링 예외는 100프로 언체크 예외라는 것이다.
+※그 이유는 DB 예외는 대부분이 복구 불가능하며, 서비스 계층에서 특정 DB 접근 기술에 의존하는 예외를 누수시키지 않고 순수 자바 로직으로만 유지하고 싶기 때문이다.
+
+2. 체크 예외인 Exception과 그 하위 예외가 발생하면 커밋
+-> 체크 예외는 스프링 예외 변환기를 적용하고 있다면 절대 발생하지 않고, 반드시 개발자가 Exception을 상속받은 커스텀 예외를 던졌을 때에만 올라온다. 
+※주로, 트랜잭션 실행 중 복구 불가능한 DB 예외가 아닌, 비지니스 요구사항에 따라 트랜잭션이 실패를 하더라도 커밋하게 만들고 싶을 때 이 정책이 유용한다.
+ex) 비즈니스 요구사항: "결제는 실패했더라도 주문 내역은 '결제 대기' 상태로 DB에 남겨야 한다!" 
+@SpringBootTest
+class OrderServiceTest {
+
+    @Autowired OrderService orderService;
+    @Autowired OrderRepository orderRepository;
+
+    @Test
+    void checkExceptionCommitTest() {
+        // given: "잔고부족"이라는 이름으로 주문 생성
+        Order order = new Order();
+        order.setUsername("잔고부족");
+
+        // when: 주문 실행 -> 체크 예외(NotEnoughMoneyException)가 밖으로 던져짐!
+        assertThatThrownBy(() -> orderService.order(order))
+                .isInstanceOf(NotEnoughMoneyException.class);
+
+        // then: 예외가 터졌음에도 트랜잭션이 '커밋'되었으므로 DB에서 데이터가 조회됨!
+        Order findOrder = orderRepository.findById(order.getId()).orElseThrow();
+        assertThat(findOrder.getPayStatus()).isEqualTo("대기"); // ✅ 통과! DB에 실제로 저장되어 있음!
+    }
+}
+
+// 체크 예외
+public class NotEnoughMoneyException extends Exception {
+    public NotEnoughMoneyException(String message) {
+        super(message);
+    }
+}
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+
+    @Transactional // 트랜잭션 시작!
+    public void order(Order order) throws NotEnoughMoneyException {
+        log.info("1. 주문 데이터 DB 저장 실행");
+        order.setPayStatus("대기");
+        orderRepository.save(order); // 👉 DB에 INSERT 실행됨!
+
+        log.info("2. 결제 프로세스 진입 (잔액 부족 발생)");
+        if (order.getUsername().equals("잔고부족")) {
+            log.info("3. 체크 예외(NotEnoughMoneyException) 발생!");
+            // 여기서 예외가 터져서 메서드가 강제 종료되지만, 체크 예외이므로, 스프링은 커밋한다.
+            // -> 이러한 스프링의 트랜잭션 정책에 의해서 개발자가 만약에 트랜잭션 실패 시에도 커밋하게 만들고 싶으면 체크 예외를 던져서 커밋을 가능하게 한다.
+	throw new NotEnoughMoneyException("잔고가 부족합니다.");
+        }
+
+        // 예외가 터졌으므로 아래 코드는 실행되지 않음
+        log.info("4. 결제 승인 완료");
+        order.setPayStatus("완료");
+    }
+}
+-> 위와 같이 DB 레벨에서는 문제가 없는 비지니스 요구 사항 레벨에서 개발자가 커스텀 체크 예외를 만들어서 던지는 경우가 있다. 
+그리고 스프링은 체크 예외 발생 시, 위와 같은 상황을 위해서 기본적으로 커밋을 한다.
+참고로, 잔고가 부족해도 DB 입장에서는 전혀 문제가 아니므로 절대 레포지토리에서 예외를 터트리지 않는다. 
+주문 금액이 만약 1만원이고, 잔고에 1 천원이 있다고하면, DB는 balance 컬럼을 (1천원 - 1만원)을 처리할 텐데, -9000이 저장될 뿐 아무런 문제가 없기 때문이다. 
+(만약 칼럼 제약 조건에 balance > 10000이 설정돼 있다면 예외를 터트린다) 
