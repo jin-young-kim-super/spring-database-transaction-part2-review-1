@@ -108,6 +108,25 @@ public class BasicTxTest {
         txManager.commit(outerStatus);
     }
 
+    @Test
+    @DisplayName("트랜잭션 전파 예시2(외부 트랜잭션에서 롤백 발생)")
+    void outer_commit() {
+        log.info("외부 트랜잭션 시작");
+        TransactionStatus outerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+        log.info("outer.isNewTransaction={}",outerStatus.isNewTransaction());
+
+        // 중첩 트랜잭션 실행
+        log.info("내부 트랜잭션 시작");
+        TransactionStatus innerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+
+        log.info("innserStatus.isNewTransaction={}",innerStatus.isNewTransaction());
+        log.info("내부 트랜잭션 커밋");
+        txManager.commit(innerStatus);
+
+        log.info("외부 트랜잭션 커밋");
+        txManager.rollback(outerStatus);
+    }
+
 
     @TestConfiguration
     static class Config {
