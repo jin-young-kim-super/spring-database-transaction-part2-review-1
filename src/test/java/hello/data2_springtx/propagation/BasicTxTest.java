@@ -2,6 +2,7 @@ package hello.data2_springtx.propagation;
 
 
 import lombok.extern.slf4j.Slf4j;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.interceptor.DefaultTransactionAttribute;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 
 import javax.sql.DataSource;
@@ -73,6 +75,37 @@ public class BasicTxTest {
         log.info("트랜잭션2 롤백 시작");
         txManager.rollback(tx2);
         log.info("트랜잭션2 롤백 완료");
+    }
+
+    /**
+     * 스프링의 트랜잭션 전파(Propagation)은 기본적으로 별도의 옵션 설정이 없는 한, 기존 트랜잭션의 커넥션을 그대로 이어 받아
+     * 중첩 트랜잭션이 실행이 된다. (이걸, "내부 트랜잭션이 외부 트랜잭션에 참여한다"라고 표현한다)
+     * -> 즉, 외부 트랜잭션과 내부 트랜잭션이 하나의 물리 트랜잭션으로 묶여 있다.
+     *
+     * Q. 근데 트랜잭션에서 하나의 커넥션에서는 딱 한 번만 커밋을 할 수가 있는데 아래에서는 2번 커밋을 하고 있다. 왜?
+     * A.
+     */
+
+    @Test
+    @DisplayName("트랜잭션 전파 예시1")
+    void inner_commit() {
+        log.info("외부 트랜잭션 시작");
+        TransactionStatus outerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+        // isNewTransaction() : 처음 수행된 트랜잭션인지 아닌지
+        // 출력 결과 : isNewTransaction=true
+        log.info("outer.isNewTransaction={}",outerStatus.isNewTransaction());
+
+        // 중첩 트랜잭션 실행
+        log.info("내부 트랜잭션 시작");
+        TransactionStatus innerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+
+        // 출력 결과 : isNewTransaction=false
+        log.info("innserStatus.isNewTransaction={}",innerStatus.isNewTransaction());
+        log.info("내부 트랜잭션 커밋");
+        txManager.commit(innerStatus);
+
+        log.info("외부 트랜잭션 커밋");
+        txManager.commit(outerStatus);
     }
 
 
