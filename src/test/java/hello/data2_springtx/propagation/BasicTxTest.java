@@ -2,6 +2,7 @@ package hello.data2_springtx.propagation;
 
 
 import lombok.extern.slf4j.Slf4j;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.interceptor.DefaultTransactionAttribute;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 
@@ -110,7 +112,7 @@ public class BasicTxTest {
 
     @Test
     @DisplayName("트랜잭션 전파 예시2(외부 트랜잭션에서 롤백 발생)")
-    void outer_commit() {
+    void outer_rollback() {
         log.info("외부 트랜잭션 시작");
         TransactionStatus outerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
         log.info("outer.isNewTransaction={}",outerStatus.isNewTransaction());
@@ -125,6 +127,39 @@ public class BasicTxTest {
 
         log.info("외부 트랜잭션 커밋");
         txManager.rollback(outerStatus);
+    }
+
+    /**
+     * Q. 외부 트랜잭션 롤백과 달리 왜 내부 트랜잭션 롤백 발생 시에는 UnexpectedRollbackException 예외를 던질까?
+     * A. 내부 트랜잭션 롤백/외부 트랜잭션 커밋 상황에서는, 실제 외부 트랜잭션에서는 실제로 커밋을 호출했는데 그와 반대되는 롤백이 실행됐음으로,
+     * 개발자가에 왜 커밋이 실패했는지에 대한 이유(내부 트랜잭션에서 롤백 발생)를 알려줘야 개발자가 왜 외부 트랜잭션에서 커밋 시 롤백이 됐는지를 명확히 알고, 대처를 할 수 있기 때문이다.
+     * 즉, 기대돼지 않은 상황이 발생했음을 알려주기 위한 예외이다.
+     * ※외부 트랜잭션 롤백 시에는 개발자가 롤백이 기대되는 상황에 롤백이 발생했으므로, UnexpectedRollbackException 예외를 던질 필요가 없다.
+     */
+    @Test
+    @DisplayName("트랜잭션 전파 예시3(내부 트랜잭션에서 롤백 발생)")
+    void innter_rollback() {
+        log.info("외부 트랜잭션 시작");
+        TransactionStatus outerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+        log.info("outer.isNewTransaction={}",outerStatus.isNewTransaction());
+
+        // 중첩 트랜잭션 실행
+        log.info("내부 트랜잭션 시작");
+        TransactionStatus innerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+
+        log.info("innserStatus.isNewTransaction={}",innerStatus.isNewTransaction());
+        log.info("내부 트랜잭션 커밋");
+        // rollback(innerStatus) 실행 결과 로그 : Participating transaction failed - marking existing transaction as [rollback-only]
+        // -> 이 과정에서 [rollback-only] 설정이 트랜잭션에 적용된다
+        txManager.rollback(innerStatus);
+
+        log.info("외부 트랜잭션 커밋");
+        // commit(outerStatus) 실행 시 로그 : Global transaction is marked as rollback-only
+        // -> 외부 트랜잭션에서 commit이 실행이 돼도 내부 트랜잭션에 의한 [rollback-only] 설정에 의해서 commit은 실행이 안 되고 오로지 롤백만 된다.
+        // 그리고 UnexpectedRollbackException 예외가 발생된다.
+        Assertions.assertThatThrownBy(()->txManager.commit(outerStatus))
+                        .isInstanceOf(UnexpectedRollbackException.class);
+
     }
 
 
