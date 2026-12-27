@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.interceptor.DefaultTransactionAttribute;
@@ -148,7 +149,7 @@ public class BasicTxTest {
         TransactionStatus innerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
 
         log.info("innserStatus.isNewTransaction={}",innerStatus.isNewTransaction());
-        log.info("내부 트랜잭션 커밋");
+        log.info("내부 트랜잭션 롤백");
         // rollback(innerStatus) 실행 결과 로그 : Participating transaction failed - marking existing transaction as [rollback-only]
         // -> 이 과정에서 [rollback-only] 설정이 트랜잭션에 적용된다
         txManager.rollback(innerStatus);
@@ -160,6 +161,32 @@ public class BasicTxTest {
         Assertions.assertThatThrownBy(()->txManager.commit(outerStatus))
                         .isInstanceOf(UnexpectedRollbackException.class);
 
+    }
+
+    @Test
+    @DisplayName("트랜잭션 전파 예시4(내부/외부 트랜잭션을 별도의 트랜잭션 커넥션으로 실행)")
+    void innter_rollback_requires_new() {
+        log.info("외부 트랜잭션 시작");
+        TransactionStatus outerStatus = txManager.getTransaction(new DefaultTransactionAttribute());
+
+        // outerStatus.isNewTransaction() -> true
+        log.info("outer.isNewTransaction={}",outerStatus.isNewTransaction());
+
+        // 중첩 트랜잭션 실행 : 기존 트랜잭션과는 다른 트랜잭션 커넥션 획득
+        log.info("내부 트랜잭션 시작");
+        DefaultTransactionAttribute innerDefinition = new DefaultTransactionAttribute();
+        // 디폴트값은 TransactionDefinition.PROPAGATION_REQUIRED이다.
+        // -> 즉 다른 트랜잭션에 참여한다는 뜼
+        innerDefinition.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        TransactionStatus innerStatus = txManager.getTransaction(innerDefinition);
+
+        // innerStatus.isNewTransaction() -> true
+        log.info("innserStatus.isNewTransaction={}",innerStatus.isNewTransaction());
+        log.info("내부 트랜잭션 롤백");
+        txManager.rollback(innerStatus);
+
+        log.info("외부 트랜잭션 커밋");
+        txManager.commit(outerStatus);
     }
 
 
