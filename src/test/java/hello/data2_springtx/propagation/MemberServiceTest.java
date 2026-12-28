@@ -61,4 +61,24 @@ class MemberServiceTest {
         assertTrue(memberRepository.find(username).isPresent());
         assertTrue(logRepository.find(username).isEmpty());
     }
+
+
+    /**
+     * 회원 가입과 로그 저장, 이 2개의 성공을 동시에 보장하려면 아래와 같이 트랜잭션을 하나로 묶으면 안된다
+     * memberService    @Transaction:ON
+     * memberREpository @Transaction : OFF
+     * logRepository    @Transaction : OFF
+     */
+    @Test
+    void singleTx() {
+        //given
+        String username = "outerTxOff_success";
+
+        //when
+        memberService.joinV1(username);
+
+        //then
+        assertTrue(memberRepository.find(username).isPresent());
+        assertTrue(logRepository.find(username).isPresent());
+    }
 }

@@ -4,6 +4,7 @@ package hello.data2_springtx.propagation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
@@ -16,6 +17,7 @@ public class MemberService {
     /**
      * 트랜잭션 예제 1 : 중첩 트랜잭션이 없고, MemberRepository, LogRepository에서 각각 독릭된 트랜잭션 실행되는 예제
      */
+    @Transactional
     public void joinV1(String username) {
 
         Member member = new Member(username);
