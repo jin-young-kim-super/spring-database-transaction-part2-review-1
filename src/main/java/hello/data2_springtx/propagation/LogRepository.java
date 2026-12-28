@@ -20,6 +20,8 @@ public class LogRepository {
         log.info("log 저장");
         em.persist(logMessage);
 
+        // logMEssage에 "로그 예외"가 있으면 예외 발생
+        // ex) "로그 예외_outer_transaction_off_fail"
         if(logMessage.getMessage().contains("로그 예외")) {
             log.info("log 저장 시 예외 발생");
             throw new RuntimeException("예외 발생");
