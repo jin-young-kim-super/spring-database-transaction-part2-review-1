@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.*;
 
 
@@ -96,5 +97,29 @@ class MemberServiceTest {
         //then: 모든 데이터가 정상 저장된다.
         assertTrue(memberRepository.find(username).isPresent());
         assertTrue(logRepository.find(username).isPresent());
+    }
+
+    /**
+     * MemberService @Transactional:ON
+     * MemberRepository @Transactional:ON
+     * LogRepository @Transactional:ON Exception
+     * 주의!! 이 케이스는 BasicTxTest의 innter_rollback 테스트와는 달리 UnexpectedRollbackException가 발생하지 않는다.
+     * -> 왜냐하면 UnexpectedRollbackException는 외부 트랜잭션 커밋 시에, 혹시 내부 트랜잭션에서 롤백이 발생했는 지를 확인하고(rollback-only 설정), 개발자에게 왜 커밋을 했는데
+     * 롤백이 실행됐는지를 명시적으로 알려주기 위해 UnexpectedRollbackException를 던지는 것이다.
+     * 그러나 지금 이 상황은 내부 트랜잭션에서 롤백이 일어나고, 외부 트랜잭션에서도 롤백이 일어 난 상황이다(내부 트랜잭션에서 외부 트랜잭션에 RuntimeException을 던졌기 때문)
+     * 그래서 외부 트랜잭션에서는 절대 commit을 실행하지 않고 무조건 rollback을 실행하기 때문에, 개발자에게 UnexpectedRollbackException을 던져서 왜 커밋을 실행했는데 롤백이 결과적으로 실행됬는지
+     * 알려줄 필요가 없다.
+     */
+    @Test
+    void outerTxOn_fail() {
+        //given
+        String username = "로그 예외_outerTxOn_fail";
+        //when
+        Assertions.assertThatThrownBy(() -> memberService.joinV1(username))
+                .isInstanceOf(RuntimeException.class);
+
+        //then: 모든 데이터가 롤백된다.
+        assertTrue(memberRepository.find(username).isEmpty());
+        assertTrue(logRepository.find(username).isEmpty());
     }
 }

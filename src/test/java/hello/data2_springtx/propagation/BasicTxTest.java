@@ -157,7 +157,7 @@ public class BasicTxTest {
         log.info("외부 트랜잭션 커밋");
         // commit(outerStatus) 실행 시 로그 : Global transaction is marked as rollback-only
         // -> 외부 트랜잭션에서 commit이 실행이 돼도 내부 트랜잭션에 의한 [rollback-only] 설정에 의해서 commit은 실행이 안 되고 오로지 롤백만 된다.
-        // 그리고 UnexpectedRollbackException 예외가 발생된다.
+        // 그리고 commit을 하는 순간 UnexpectedRollbackException 예외가 발생된다.
         Assertions.assertThatThrownBy(()->txManager.commit(outerStatus))
                         .isInstanceOf(UnexpectedRollbackException.class);
 
