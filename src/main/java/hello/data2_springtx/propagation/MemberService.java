@@ -36,6 +36,7 @@ public class MemberService {
      * 상황 : 로그 저장에 실패하면 사용자에게 회원 가입에 성공이 돼도, 에러 화면을 보여 주게 된다.
      * 그게 싫기 때문에 로그 저장 실패 시 try-catch로 잡아서, 사용자에게 에러 화면을 보여 주지 않기로 함
      */
+    @Transactional
     public void joinV2(String username) {
         Member member = new Member(username);
         Log logMessage = new Log(username);
