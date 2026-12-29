@@ -148,4 +148,21 @@ class MemberServiceTest {
         assertTrue(memberRepository.find(username).isEmpty());
         assertTrue(logRepository.find(username).isEmpty());
     }
+
+    /**
+     * 요구사항 : "회원 가입을 시도한 로그를 남기는데 실패하더라도 회원 가입은 유지되어야 한다."라는 요구사항
+     * MemberService @Transactional:ON
+     * MemberRepository @Transactional:ON
+     * LogRepository @Transactional(REQUIRES_NEW) Exception
+     */
+    @Test
+    void recoverException_success() {
+        //given
+        String username = "로그 예외_recoverException_success";
+        //when
+        memberService.joinV2(username);
+        //then: member 저장, log 롤백
+        assertTrue(memberRepository.find(username).isPresent()); // 회원 가입 성공
+        assertTrue(logRepository.find(username).isEmpty()); // 로그 이력 실패
+    }
 }
